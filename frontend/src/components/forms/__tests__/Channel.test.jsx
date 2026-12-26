@@ -330,6 +330,28 @@ vi.mock('@mantine/core', async () => ({
       {error && <span data-testid={`error-${name}`}>{error}</span>}
     </div>
   ),
+  Textarea: ({
+    id,
+    name,
+    label,
+    description,
+    value,
+    onChange,
+    error,
+  }) => (
+    <div>
+      <label htmlFor={id}>{label}</label>
+      <span>{description}</span>
+      <textarea
+        id={id}
+        name={name}
+        value={value ?? ''}
+        onChange={onChange}
+        data-testid={`textarea-${name}`}
+      />
+      {error && <span data-testid={`error-${name}`}>{error}</span>}
+    </div>
+  ),
   Tooltip: ({ children, label }) => <div data-tooltip={label}>{children}</div>,
   UnstyledButton: ({ children, onClick }) => (
     <button data-testid="unstyled-button" onClick={onClick}>
@@ -369,10 +391,17 @@ const makeFormMethods = (overrides = {}) => {
     tvg_id: '',
     tvc_guide_stationid: '',
     is_adult: false,
+    custom_properties: '{}',
     ...overrides.watchValues,
   };
 
-  const register = vi.fn((name) => ({ name, ref: vi.fn() }));
+  const register = vi.fn((name) => ({
+    name,
+    ref: vi.fn(),
+    onChange: (event) => {
+      watchValues[name] = event.target.value;
+    },
+  }));
   const handleSubmit = vi.fn((fn) => (e) => {
     e?.preventDefault?.();
     return fn(watchValues);
@@ -495,6 +524,7 @@ const setupMocks = ({ formOverrides = {}, channel = null } = {}) => {
     tvg_id: '',
     tvc_guide_stationid: '',
     is_adult: false,
+    custom_properties: JSON.stringify(channel?.custom_properties ?? {}, null, 2),
   };
 
   vi.mocked(useChannelsStore).mockImplementation((sel) =>
@@ -624,6 +654,13 @@ describe('ChannelForm', () => {
       expect(
         screen.getByTestId('number-input-channel_number')
       ).toBeInTheDocument();
+    });
+
+    it('renders custom properties as a JSON textarea', () => {
+      setupMocks();
+      render(<ChannelForm {...defaultProps()} />);
+      expect(screen.getByTestId('textarea-custom_properties')).toBeInTheDocument();
+      expect(screen.getByText(/Free-form metadata stored on this channel/)).toBeInTheDocument();
     });
 
     it('renders TVG-ID text input', () => {
@@ -1031,6 +1068,35 @@ describe('ChannelForm', () => {
       fireEvent.click(screen.getByText('Submit'));
       await waitFor(() => {
         expect(ChannelUtils.addChannel).toHaveBeenCalled();
+      });
+    });
+
+    it('round-trips edited Unicode JSON through the form into the API payload', async () => {
+      vi.mocked(ChannelUtils.addChannel).mockResolvedValue(undefined);
+      setupMocks();
+      const actualUtils = await vi.importActual(
+        '../../../utils/forms/ChannelUtils.js'
+      );
+      vi.mocked(ChannelUtils.getFormattedValues).mockImplementation(
+        actualUtils.getFormattedValues
+      );
+      render(<ChannelForm {...defaultProps()} />);
+
+      const unicodeProperties = {
+        café: 'Crème brûlée',
+        東京: '東京テレビ',
+        مرحبا: 'שלום',
+        emoji: '📺🌍',
+      };
+      fireEvent.change(screen.getByTestId('textarea-custom_properties'), {
+        target: { value: JSON.stringify(unicodeProperties) },
+      });
+      fireEvent.click(screen.getByText('Submit'));
+
+      await waitFor(() => {
+        expect(ChannelUtils.addChannel).toHaveBeenCalledWith(
+          expect.objectContaining({ custom_properties: unicodeProperties })
+        );
       });
     });
 

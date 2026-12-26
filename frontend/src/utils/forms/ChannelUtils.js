@@ -209,11 +209,36 @@ export const getChannelFormDefaultValues = (channel, channelGroups) => {
     is_adult: channel?.is_adult ?? false,
     is_radio: effective(channel, 'is_radio') ?? false,
     hidden_from_output: channel?.hidden_from_output ?? false,
+    custom_properties: JSON.stringify(
+      channel?.custom_properties ?? {},
+      null,
+      2
+    ),
   };
 };
 
 export const getFormattedValues = (values) => {
   const formattedValues = { ...values };
+
+  if (
+    Object.prototype.hasOwnProperty.call(formattedValues, 'custom_properties')
+  ) {
+    const rawProperties = formattedValues.custom_properties;
+    const parsedProperties =
+      typeof rawProperties === 'string'
+        ? rawProperties.trim()
+          ? JSON.parse(rawProperties)
+          : {}
+        : rawProperties;
+    if (
+      parsedProperties === null ||
+      typeof parsedProperties !== 'object' ||
+      Array.isArray(parsedProperties)
+    ) {
+      throw new TypeError('Custom properties must be a JSON object.');
+    }
+    formattedValues.custom_properties = parsedProperties;
+  }
 
   // Convert empty or "0" stream_profile_id to null for the API
   if (
@@ -251,6 +276,12 @@ export const handleEpgUpdate = async (
       hidden_from_output: formattedValues.hidden_from_output,
       user_level: formattedValues.user_level,
       is_adult: formattedValues.is_adult,
+      ...(Object.prototype.hasOwnProperty.call(
+        formattedValues,
+        'custom_properties'
+      )
+        ? { custom_properties: formattedValues.custom_properties }
+        : {}),
     };
     if (overridePayload !== undefined) {
       payload.override = overridePayload;

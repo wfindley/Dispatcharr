@@ -28,6 +28,8 @@ from core.utils import validate_flexible_url, build_absolute_uri_with_port, trun
 from apps.channels.access import channels_queryset_for_user, user_can_access_channel
 from apps.channels.utils import coerce_channel_profile_ids
 
+MAX_CHANNEL_CUSTOM_PROPERTIES_SIZE = 16384
+
 
 def _require_accessible_channel(context, channel):
     """Reject a channel the requesting user may not access.
@@ -511,6 +513,14 @@ class ChannelSerializer(serializers.ModelSerializer):
         allow_null=True,
         required=False,
     )
+    custom_properties = serializers.JSONField(
+        required=False,
+        allow_null=False,
+        help_text=(
+            "Free-form JSON object owned by the user and preserved by provider sync. "
+            "Send {} to clear; null is not accepted."
+        ),
+    )
 
     auto_created_by_name = serializers.SerializerMethodField()
     override = ChannelOverrideSerializer(
@@ -560,6 +570,7 @@ class ChannelSerializer(serializers.ModelSerializer):
             "is_catchup",
             "catchup_days",
             "is_radio",
+            "custom_properties",
             "hidden_from_output",
             "auto_created",
             "auto_created_by",
@@ -576,6 +587,26 @@ class ChannelSerializer(serializers.ModelSerializer):
             "effective_stream_profile_id",
             "effective_is_radio",
         ]
+
+    def validate_custom_properties(self, value):
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("Must be a JSON object.")
+        try:
+            serialized_size = len(
+                json.dumps(
+                    value, ensure_ascii=False, separators=(",", ":")
+                ).encode("utf-8")
+            )
+        except (TypeError, ValueError, RecursionError):
+            raise serializers.ValidationError(
+                "Custom properties must contain JSON-serializable values."
+            ) from None
+        if serialized_size > MAX_CHANNEL_CUSTOM_PROPERTIES_SIZE:
+            raise serializers.ValidationError(
+                "Custom properties exceed the maximum size of "
+                f"{MAX_CHANNEL_CUSTOM_PROPERTIES_SIZE} bytes."
+            )
+        return value
 
     def _effective_value(self, obj, field_name):
         override = getattr(obj, "_channel_override_cache", None)

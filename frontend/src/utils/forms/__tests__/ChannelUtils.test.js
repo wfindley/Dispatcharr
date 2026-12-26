@@ -42,6 +42,7 @@ const makeChannel = (overrides = {}) => ({
   logo_id: 10,
   user_level: 1,
   is_adult: false,
+  custom_properties: { category: 'sports' },
   ...overrides,
 });
 
@@ -148,9 +149,15 @@ describe('ChannelUtils', () => {
         logo_id: '10',
         user_level: '1',
         is_adult: false,
+        custom_properties: '{\n  "category": "sports"\n}',
         is_radio: false,
         hidden_from_output: false,
       });
+    });
+
+    it('defaults custom_properties to an empty object in JSON form', () => {
+      const result = getChannelFormDefaultValues(null, makeChannelGroups());
+      expect(result.custom_properties).toBe('{}');
     });
 
     it('falls back to first channelGroup key when channel has no channel_group_id', () => {
@@ -257,6 +264,7 @@ describe('ChannelUtils', () => {
         is_adult: false,
         is_radio: false,
         hidden_from_output: false,
+        custom_properties: '{}',
       });
     });
   });
@@ -325,6 +333,50 @@ describe('ChannelUtils', () => {
         tvc_guide_stationid: 'hbo-station',
       });
       expect(result.tvc_guide_stationid).toBe('hbo-station');
+    });
+
+    it('parses custom_properties JSON for the API payload', () => {
+      const result = getFormattedValues({
+        custom_properties: '{"category":"sports","labels":["live"]}',
+      });
+      expect(result.custom_properties).toEqual({
+        category: 'sports',
+        labels: ['live'],
+      });
+    });
+
+    it('preserves Unicode custom_properties keys and values when parsing JSON', () => {
+      const properties = {
+        café: 'Crème brûlée',
+        東京: '東京テレビ',
+        مرحبا: 'שלום',
+        emoji: '📺🌍',
+      };
+
+      expect(
+        getFormattedValues({ custom_properties: JSON.stringify(properties) })
+          .custom_properties
+      ).toEqual(properties);
+    });
+
+    it('treats blank custom_properties as an empty object', () => {
+      const result = getFormattedValues({ custom_properties: '  ' });
+      expect(result.custom_properties).toEqual({});
+    });
+
+    it.each(['[]', 'null', '3', 'true', '"text"'])(
+      'rejects non-object JSON custom_properties: %s',
+      (value) => {
+        expect(() => getFormattedValues({ custom_properties: value })).toThrow(
+          'Custom properties must be a JSON object.'
+        );
+      }
+    );
+
+    it('rejects malformed custom_properties JSON', () => {
+      expect(() =>
+        getFormattedValues({ custom_properties: '{invalid' })
+      ).toThrow(SyntaxError);
     });
 
     it('does not mutate the original values object', () => {
@@ -492,6 +544,21 @@ describe('ChannelUtils', () => {
       expect(callArg.override?.user_level).toBeUndefined();
       expect(callArg.override?.is_adult).toBeUndefined();
       expect(API.setChannelEPG).not.toHaveBeenCalled();
+    });
+
+    it('writes user-owned custom_properties on auto-created channels', async () => {
+      const channel = makeChannel({ auto_created: true, epg_data_id: 'epg-1' });
+      const properties = { category: 'sports' };
+      const formatted = makeFormattedValues({
+        epg_data_id: 'epg-1',
+        custom_properties: properties,
+      });
+
+      await handleEpgUpdate(channel, formatted, formatted, makeChannelStreams());
+
+      expect(API.updateChannel).toHaveBeenCalledWith(
+        expect.objectContaining({ custom_properties: properties })
+      );
     });
 
     it('propagates API.updateChannel rejection', async () => {

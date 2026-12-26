@@ -31,6 +31,7 @@ import {
   Switch,
   Text,
   TextInput,
+  Textarea,
   Tooltip,
   UnstyledButton,
   useMantineTheme,
@@ -64,6 +65,23 @@ import {
 const validationSchema = Yup.object({
   name: Yup.string().required('Name is required'),
   channel_group_id: Yup.string().required('Channel group is required'),
+  custom_properties: Yup.string().test(
+    'json-object',
+    'Custom properties must be a valid JSON object.',
+    (value) => {
+      if (!value?.trim()) return true;
+      try {
+        const parsed = JSON.parse(value);
+        return (
+          parsed !== null &&
+          typeof parsed === 'object' &&
+          !Array.isArray(parsed)
+        );
+      } catch {
+        return false;
+      }
+    }
+  ),
 });
 
 // Provider hint plus a reset-to-provider icon for auto-synced
@@ -1345,6 +1363,20 @@ const ChannelForm = ({ channel: channelProp = null, isOpen, onClose }) => {
               )}
             </Stack>
           </Group>
+
+          <Textarea
+            id="custom_properties"
+            name="custom_properties"
+            label="Custom Properties (JSON object)"
+            description="Free-form metadata stored on this channel and preserved by provider sync. Leave blank or use {} to clear."
+            {...register('custom_properties')}
+            error={errors.custom_properties?.message}
+            autosize
+            minRows={3}
+            maxRows={10}
+            size="xs"
+            styles={{ input: { fontFamily: 'monospace' } }}
+          />
 
           <Flex mih={50} gap="xs" justify="flex-end" align="flex-end">
             <Button

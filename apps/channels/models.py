@@ -631,6 +631,9 @@ class Channel(models.Model):
         help_text="Whether this channel is a radio channel, copied from its source stream",
     )
 
+    # User-owned free-form metadata; provider sync deliberately does not update it.
+    custom_properties = models.JSONField(default=dict, blank=True)
+
     # Hidden channels are excluded from HDHR, M3U, EPG, and XC output queries.
     # Auto-sync still recognizes them so they are not recreated when their
     # underlying provider stream persists; this is an output-layer concern, not
